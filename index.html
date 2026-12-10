@@ -136,13 +136,20 @@ pre{white-space:pre-wrap;font:inherit;font-size:14px;margin:4px 0}
 </form></dialog>
 <dialog id="rd"><div id="rdb" style="padding:16px;max-height:88vh;overflow:auto"></div></dialog>
 
-<dialog id="sd"><div style="padding:16px;display:flex;flex-direction:column;gap:10px">
+<dialog id="sd"><div style="padding:16px;display:flex;flex-direction:column;gap:10px;max-height:88vh;overflow:auto">
   <b>⚙️ 설정 · 백업</b>
   <div class="hint">입력한 데이터는 이 폰의 브라우저에만 저장돼요. 폰을 바꾸거나 브라우저 데이터를 지우면 사라지니, 가끔 백업 파일을 저장해 두세요.</div>
   <div class="hint" id="lb"></div>
   <button class="btn p" id="bk" style="flex:none">💾 백업 파일 저장 (사진 포함)</button>
   <div><label class="l">📂 백업 불러오기 (현재 데이터에 합쳐져요)</label><input id="rf" type="file" accept=".json,application/json"></div>
   <div class="hint" id="bst"></div>
+  <hr style="width:100%;border:0;border-top:1px solid var(--line)">
+  <b>📦 저장 용량 관리</b>
+  <div class="hint" id="su"></div>
+  <button class="btn" id="oc" style="flex:none">미사용 사진 정리</button>
+  <label class="l" style="margin:4px 0 0">위치 사진 (식품을 지워도 남아 있어요)</label>
+  <div id="sl" style="display:flex;flex-direction:column;gap:6px"></div>
+  <button class="btn d" id="rz" style="flex:none">⚠️ 모든 데이터 초기화</button>
   <button class="btn" id="sx" style="flex:none">닫기</button>
 </div></dialog>
 
@@ -243,6 +250,10 @@ document.addEventListener('click',e=>{const t=e.target,d=t.dataset||{};
   else if(d.yt)$('ytw').innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${d.yt}" style="width:100%;aspect-ratio:16/9;border:0;margin-top:8px" allowfullscreen></iframe>`;
   else if(t.id==='rgo')importUrl();
   else if(t.id==='epsave'){try{localStorage.setItem('pantry-ep',$('ep').value.trim())}catch(e){}t.textContent='저장됨'}
+  else if(d.dsp){pdel(d.dsp);stUI();render()}
+  else if(t.id==='oc'){orphans().forEach(pdel);stUI();render()}
+  else if(t.id==='rz'){if(!rzArm){rzArm=true;t.textContent='정말 지울까요? 한 번 더 누르면 모두 삭제돼요 (백업 먼저!)';return}
+    Object.keys(P).forEach(pdel);items=[];recipes=[];ai={d:'',l:[]};tab='전체';sel=[];soon=false;save();rzArm=false;t.textContent='초기화했어요';stUI();render()}
   else if(t.closest('[data-rd]'))openRD(t.closest('[data-rd]').dataset.rd);
   else if(d.redit){$('rd').close();openRF(d.redit)}
   else if(d.aisave!==undefined){const x=ai.l[+d.aisave];x.saved=true;recipes.push({id:'r'+Date.now().toString(36),title:x.title,url:'',ing:x.ing||[...(x.uses||[]),...(x.need||[])],steps:(x.steps||[]).map((q,k)=>(k+1)+'. '+String(q).replace(/^\d+[.)]\s*/,'')).join('\n'),memo:'AI 추천'});save();render()}
@@ -323,8 +334,20 @@ function openRD(id){const r=recipes.find(x=>x.id===id),im=rimg(r);
   <div class="sec">만드는 법</div><pre>${esc(r.steps)}</pre>${r.memo?`<div class="sub">📝 ${esc(r.memo)}</div>`:''}
   <div class="row" style="margin-top:12px"><button class="btn" data-redit="${id}">수정</button><button class="btn p" id="rclose">닫기</button></div>`;$('rd').showModal()}
 
+let rzArm=false;
+const bytes=v=>Math.round(String(v).length*.75),mb=b=>b>=1048576?(b/1048576).toFixed(1)+'MB':Math.max(1,Math.round(b/1024))+'KB';
+function orphans(){const u=new Set();items.forEach(i=>{i.ph.forEach(k=>u.add(k));u.add(sk(i.s,i.p))});recipes.forEach(r=>u.add('r|'+r.id));return Object.keys(P).filter(k=>!u.has(k))}
+async function stUI(){const c={p:[0,0],s:[0,0],r:[0,0]};
+  Object.keys(P).forEach(k=>{const g=k.startsWith('spot|')?'s':k.startsWith('r|')?'r':'p';c[g][0]++;c[g][1]+=bytes(P[k])});
+  const o=orphans(),ob=o.reduce((a,k)=>a+bytes(P[k]),0);let est='';
+  try{const e=await navigator.storage.estimate();est='\n이 앱이 쓰는 전체 용량: '+mb(e.usage||0)}catch(e){}
+  $('su').style.whiteSpace='pre-line';
+  $('su').textContent=`제품 사진 ${c.p[0]}장 · ${mb(c.p[1])}\n위치 사진 ${c.s[0]}장 · ${mb(c.s[1])}\n레시피 이미지 ${c.r[0]}장 · ${mb(c.r[1])}\n식품 ${items.length}개 · 레시피 ${recipes.length}개 (글자 정보는 아주 작아요)`+est;
+  $('oc').textContent=`미사용 사진 ${o.length}장 정리 (${mb(ob)})`;$('oc').disabled=!o.length;
+  const ks=Object.keys(P).filter(k=>k.startsWith('spot|'));
+  $('sl').innerHTML=ks.length?ks.map(k=>`<div class="card" style="padding:8px"><img class="t" style="width:44px;height:44px;cursor:default" src="${P[k]}" alt=""><div class="info" style="cursor:default"><div class="nm" style="font-size:14px">${esc(k.slice(5).replace('|',' · ')||'위치 미입력')}</div><div class="sub">${mb(bytes(P[k]))}</div></div><button class="btn d" style="flex:none;padding:6px 12px" data-dsp="${esc(k)}">삭제</button></div>`).join(''):'<div class="hint">저장된 위치 사진이 없어요.</div>'}
 function lbShow(){let d='';try{d=localStorage.getItem('pantry-lb')||''}catch(e){}$('lb').textContent=d?'마지막 백업: '+d:'아직 백업한 적이 없어요.'}
-$('gear').onclick=()=>{lbShow();$('bst').textContent='';$('sd').showModal()};$('sx').onclick=()=>$('sd').close();
+$('gear').onclick=()=>{lbShow();rzArm=false;$('rz').textContent='⚠️ 모든 데이터 초기화';stUI();$('bst').textContent='';$('sd').showModal()};$('sx').onclick=()=>$('sd').close();
 $('bk').onclick=()=>{const b=new Blob([JSON.stringify({v:2,items,recipes,ai,photos:P})],{type:'application/json'}),a=document.createElement('a');
   a.href=URL.createObjectURL(b);a.download='pantry-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   try{localStorage.setItem('pantry-lb',new Date().toISOString().slice(0,10))}catch(e){}lbShow();$('bst').textContent='백업 파일을 저장했어요. 파일 앱의 다운로드 폴더를 확인하세요.'};
