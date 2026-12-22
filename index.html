@@ -86,6 +86,8 @@ label.l{font-size:13px;color:var(--mut);display:block;margin-bottom:3px}
 .map{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tile{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--zc,#888);border-radius:12px;padding:10px;cursor:pointer}
 .tile b{display:block}
+.ic.sel{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.tg.bg i{font-size:13px;padding:3px 9px}
 .wr{display:flex;flex-wrap:wrap;gap:6px}
 .sec{font-weight:700;margin-top:8px}.hl{color:var(--red);font-size:13px}
 img.cv{width:100%;max-height:220px;object-fit:cover;border-radius:12px}
@@ -192,7 +194,7 @@ pre{white-space:pre-wrap;font:inherit;font-size:14px;margin:4px 0}
 const K='pantry-v2',$=id=>document.getElementById(id);
 const DT=['야채','고기','해산물','유제품','베이킹','양념','가공식품','간식','과일','곡물'];
 const DR=['찌개','국','볶음','구이','조림','무침','샐러드','파스타','전','덮밥'];
-let items=[],SH=[],ZL=[],SHT={},ZO={},zf='',ZE=null,zArm=false,view='shelf',recipes=[],ai={d:'',l:[]},RF={},soon=false,tagsOpen=false,sgAll={t:false,r:false},P={},db=null,tab='전체',mode=0,sel=[],editId=null,saved=false,F={},V={l:[],i:0},delArm=false;
+let items=[],SH=[],ZL=[],SHT={},ZO={},zf='',ZE=null,zArm=false,soonDays=7,pick=[],view='shelf',recipes=[],ai={d:'',l:[]},RF={},soon=false,tagsOpen=false,sgAll={t:false,r:false},P={},db=null,tab='전체',mode=0,sel=[],editId=null,saved=false,F={},V={l:[],i:0},delArm=false;
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function idb(){return new Promise(r=>{try{const q=indexedDB.open('pantry',1);q.onupgradeneeded=()=>q.result.createObjectStore('p');q.onsuccess=()=>{db=q.result;const c=db.transaction('p').objectStore('p').openCursor();c.onsuccess=()=>{const x=c.result;if(x){P[x.key]=x.value;x.continue()}else r()};c.onerror=()=>r()};q.onerror=()=>r()}catch(e){r()}})}
 function pput(k,v){P[k]=v;try{db&&db.transaction('p','readwrite').objectStore('p').put(v,k)}catch(e){}}
@@ -219,9 +221,10 @@ function render(){
   const cn=(k,x)=>items.filter(i=>i[k].includes(x)).length,tg=[...used('t').map(x=>['t',x]),...used('r').map(x=>['r',x])].sort((a,b)=>cn(b[0],b[1])-cn(a[0],a[1])),vis=tagsOpen?tg:tg.slice(0,6);
   $('tagbar').innerHTML=`<span class="chip ${tab==='전체'&&!soon&&!sel.length&&!zf?'on':''}" data-all="1">전체</span><span class="chip ${soon?'on':''}" data-soon="1">⏰ 유통기한 임박순</span>`+[['냉장','🧊'],['냉동','❄️'],['실온','🧺']].map(([t,ic])=>`<span class="chip ${tab===t?'on':''}" data-t="${t}">${ic} ${t}</span>`).join('')
     +vis.map(([k,x])=>`<span class="chip ${k==='r'?'r':''} ${sel.includes(k+':'+x)?'on':''}" data-sel="${k}:${esc(x)}">${k==='r'?'🍳':'#'}${esc(x)}</span>`).join('')+(tg.length>6?`<span class="chip" data-more="1">${tagsOpen?'접기 ▴':'+'+(tg.length-6)+' ▾'}</span>`:'');
-  $('itemBar').style.display=mode===1?'flex':'none';$('list').style.display=mode<2?'flex':'none';$('rv').style.display=mode===2?'flex':'none';
-  $('m0').className=mode===0?'on':'';$('m1').className=mode===1?'on':'';$('m2').className=mode===2?'on':'';$('add').textContent=mode<2?'+ 식품 추가':'+ 레시피 추가';$('v1').className=view==='shelf'?'on':'';$('v2').className=view==='list'?'on':'';$('sort').parentElement.style.display=view==='list'?'flex':'none';
+  $('itemBar').style.display=mode===1?'flex':'none';$('list').style.display=mode!==2?'flex':'none';$('rv').style.display=mode===2?'flex':'none';
+  $('m0').className=(mode===0||mode===3)?'on':'';$('m1').className=mode===1?'on':'';$('m2').className=mode===2?'on':'';$('add').textContent=mode!==2?'+ 식품 추가':'+ 레시피 추가';$('v1').className=view==='shelf'?'on':'';$('v2').className=view==='list'?'on':'';$('sort').parentElement.style.display=view==='list'?'flex':'none';
   if(mode===0)renderHome();
+  else if(mode===3)renderCook();
   else if(mode===1&&view==='shelf')renderShelf();
   else if(mode===1){const arr=filtered();
     $('list').innerHTML=arr.length?arr.map(i=>{const ph=P[i.ph[0]]||P[sk(i.s,i.p)];
@@ -261,7 +264,7 @@ $('save').onclick=()=>{const n=$('n').value.trim();if(!n){$('n').focus();return}
 $('cancel').onclick=()=>$('dlg').close();
 $('del').onclick=()=>{if(!delArm){delArm=true;$('del').textContent='한 번 더 누르면 삭제돼요';return}
   const i=items.find(x=>x.id===editId);i.ph.forEach(pdel);items=items.filter(x=>x.id!==editId);save();saved=true;$('dlg').close();render()};
-$('add').onclick=()=>mode<2?openForm(null):openRF(null);$('q').oninput=render;$('sort').onchange=render;
+$('add').onclick=()=>mode!==2?openForm(null):openRF(null);$('q').oninput=render;$('sort').onchange=render;
 $('s').onchange=()=>{plUI();spUI()};$('p').oninput=spUI;
 $('m0').onclick=()=>{mode=0;render()};$('m1').onclick=()=>{mode=1;render()};$('m2').onclick=()=>{mode=2;render()};
 
@@ -281,7 +284,9 @@ document.addEventListener('click',e=>{const t=e.target,d=t.dataset||{};
   else if(d.zmu)moveZone(d.zmu,-1)
   else if(d.zmd)moveZone(d.zmd,1)
   else if(d.gosel){mode=1;view='list';sel=[d.gosel];zf='';tab='전체';soon=false;render()}
-  else if(d.go){mode=+d.go;render()}
+  else if(t.closest('[data-go]')){mode=+t.closest('[data-go]').dataset.go;render();scrollTo(0,0)}
+  else if(d.sdset)setSD(+d.sdset)
+  else if(t.closest('[data-pick]')){const id=t.closest('[data-pick]').dataset.pick;pick=pick.includes(id)?pick.filter(x=>x!==id):[...pick,id];render()}
   else if(t.id==='znew')openZ(null)
   else if(t.id==='pre'||t.id==='pre2'){preset();if(t.id==='pre2')$('sd').close()}
   else if(d.soon){soon=!soon;render()}
@@ -451,16 +456,31 @@ function moveZone(n,dir){const z=ZL.find(x=>x.n===n),g=z.g||'',ix=ZL.map((_,i)=>
 function mapHTML(){const gs=[...new Set(ZL.map(z=>z.g||''))];
   return gs.map(g=>`${g&&gs.length>1?`<div class="sub" style="margin-top:6px">📍 ${esc(g)}</div>`:''}<div class="map">${ZL.filter(z=>(z.g||'')===g).map(z=>{const it=items.filter(i=>i.s===z.n),u=it.filter(i=>i.e&&dday(i.e)<=3).length,w=it.filter(i=>i.e&&dday(i.e)>3&&dday(i.e)<=7).length;
     return `<div class="tile k-${kc(z.k)}" data-zone="${esc(z.n)}"><b>${zic(z.n)} ${esc(z.n)}</b><div class="sub">${it.length}개${u?` · <span class="red">⚠️${u}</span>`:''}${w?` · <span class="amb">⏰${w}</span>`:''}</div></div>`}).join('')}</div>`).join('')}
-function renderHome(){const urg=i=>{const d=dday(i.e);return d===null?.3:d<=2?5:d<=5?4:d<=7?3:d<=14?1.5:.5};
-  const hot=items.filter(i=>i.e&&dday(i.e)<=3).sort((a,b)=>a.e.localeCompare(b.e));
-  let h='<div class="sec" style="margin-top:0">⚠️ 먼저 먹어야 해요</div>'+(hot.length?`<div class="box" style="border-color:var(--red)"><div class="chips">${hot.map(i=>chip(i,1)).join('')}</div></div>`:'<div class="box"><span class="grn">✅ 3일 안에 만료되는 식품이 없어요</span></div>');
-  const rk=topRec().slice(0,3);h+='<div class="sec">🍳 오늘 뭐 먹지?</div>';
-  h+=rk.map(x=>{const sn=x.m.filter(i=>{const d=dday(i.e);return d!==null&&d<=7}).sort((a,b)=>a.e.localeCompare(b.e));return rcard(x.r,`<div class="hl">${sn.length?'임박: '+sn.map(i=>esc(i.n)+'(D-'+dday(i.e)+')').join(', '):'보유 재료로 가능'}</div>`)}).join('');
-  const rt=used('r').map(t=>{const m=items.filter(i=>live(i)&&i.r.includes(t));return{t,m,s:m.reduce((a,i)=>a+urg(i),0)}}).filter(x=>x.m.length).sort((a,b)=>b.s-a.s).slice(0,4);
-  if(rt.length)h+='<div class="box"><b>🥘 요리별 재료 (임박한 것부터)</b>'+rt.map(x=>`<div style="margin-top:8px"><span class="chip r" data-gosel="r:${esc(x.t)}">🍳 ${esc(x.t)} ›</span><div class="chips" style="margin-top:6px">${x.m.sort((a,b)=>(a.e||'9999').localeCompare(b.e||'9999')).map(i=>chip(i,1)).join('')}</div></div>`).join('')+'</div>';
-  if(!rk.length&&!rt.length)h+='<div class="box hint">식품에 🍳 요리 태그(찌개, 볶음 등)를 붙이거나 레시피를 저장하면, 오늘 해먹을 수 있는 요리가 여기에 보여요.</div>';
-  h+='<button class="btn" data-go="2" style="width:100%;flex:none">🍳 레시피 전체 보기</button><div class="sec">🗺 우리집 보관함</div>'+mapHTML();
+const soonItems=()=>items.filter(i=>i.e&&dday(i.e)<=soonDays).sort((a,b)=>a.e.localeCompare(b.e));
+function setSD(n){soonDays=Math.max(1,Math.min(365,Math.round(n)||7));try{localStorage.setItem('pantry-sd',soonDays)}catch(e){}render()}
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.sdin)setSD(+t.value)});
+const dayCtl=()=>`<div class="row2" style="align-items:center;flex-wrap:wrap"><span class="hint">기간</span>${[3,7,14,30].map(n=>`<span class="chip ${soonDays===n?'on':''}" data-sdset="${n}">${n}일</span>`).join('')}<input type="number" min="1" max="365" value="${soonDays}" data-sdin="1" style="width:74px;padding:6px 8px"><span class="hint">일 이내</span></div>`;
+function renderHome(){const so=soonItems(),cap=20;
+  let h=`<div class="sec" style="margin-top:0">⚠️ 먼저 먹어야 해요 <span class="hint">${soonDays}일 이내 · ${so.length}개</span></div>`+dayCtl();
+  h+=so.length?`<div class="box" style="border-color:var(--red)"><div class="chips">${so.slice(0,cap).map(i=>chip(i,1)).join('')}${so.length>cap?`<span class="chip" data-go="3">… 외 ${so.length-cap}개 ›</span>`:''}</div></div>`:`<div class="box"><span class="grn">✅ ${soonDays}일 안에 만료되는 식품이 없어요</span></div>`;
+  const pv=i=>{const d=dday(i.e),t=d<0?'지남':d===0?'오늘':'D-'+d;return `<i style="color:${d<=3?'var(--red)':d<=7?'var(--amb)':'var(--mut)'}">${esc(i.n)} <b>${t}</b></i>`};
+  h+=`<div class="rcard" data-go="3" style="margin-top:4px;align-items:flex-start"><div class="ph">🍳</div><div class="info"><div class="nm">오늘 뭐 먹지? ›</div><div class="sub">임박 재료를 눌러 만들 요리 찾기${so.length?' · '+so.length+'개':''}</div>${so.length?`<div class="tg bg" style="margin-top:6px">${so.slice(0,10).map(pv).join('')}${so.length>10?`<i>… 외 ${so.length-10}개</i>`:''}</div>`:''}</div></div>`;
+  h+='<div class="sec">🗺 우리집 보관함</div>'+mapHTML();
   if(!SH.length)h+='<div class="box"><b>✨ 처음이세요?</b><div class="hint" style="margin:4px 0 8px">냉장실·냉동실(문짝/안쪽), 냉장고방 선반과 박스까지 미리 만들어 드려요. 이름과 개수는 나중에 ✏️로 고칠 수 있어요.</div><button class="btn p" id="pre" style="width:100%">우리집 냉장고 구조 불러오기</button></div>';
+  $('list').innerHTML=h}
+function renderCook(){const so=soonItems();pick=pick.filter(id=>so.some(i=>i.id===id));
+  const pc=i=>{const d=dday(i.e),c=d<=3?'red':d<=7?'amb':'',dt=d<0?'지남':d===0?'오늘':'D-'+d;return `<span class="ic ${c} ${pick.includes(i.id)?'sel':''}" data-pick="${i.id}">${esc(i.n)}<small>${dt}</small><small>· ${esc(i.p||i.s)}</small></span>`};
+  let h=`<div class="chips"><span class="chip on" data-go="0">← 홈</span></div><div class="sec" style="margin-top:4px">🍳 오늘 뭐 먹지? <span class="hint">${soonDays}일 이내 · ${so.length}개</span></div>`+dayCtl();
+  h+=so.length?`<div class="box"><div class="hint" style="margin-bottom:6px">재료를 누르면 아래에 만들 수 있는 요리가 나와요 (여러 개 선택 가능)</div><div class="chips">${so.map(pc).join('')}</div></div>`:`<div class="box"><span class="grn">✅ ${soonDays}일 안에 만료되는 식품이 없어요. 기간을 늘려 보세요.</span></div>`;
+  const sel=so.filter(i=>pick.includes(i.id));
+  if(!sel.length){const rk=topRec().slice(0,5);h+='<div class="sec">👆 재료를 눌러 보세요</div>'+(rk.length?'<div class="hint">선택 전에는 임박 재료 기준 추천 Top 5를 보여줘요</div>'+rk.map(x=>rcard(x.r,`<div class="hl">${x.m.slice(0,4).map(i=>esc(i.n)).join(', ')}</div>`)).join(''):'<div class="hint">저장된 레시피가 생기면 여기에 추천이 나와요.</div>')}
+  else{
+    h+=`<div class="sec">선택한 재료</div><div class="box">${sel.map(i=>`<div style="margin-bottom:6px"><b>${esc(i.n)}</b> ${i.c}${esc(i.u)} · ${esc(i.s)} ${esc(i.p)} ${badge(i.e)} <span class="chip" data-edit="${i.id}">수정</span></div>`).join('')}</div>`;
+    const rs=recipes.map(r=>({r,hits:sel.filter(i=>r.ing.some(l=>hit(l,i))||i.r.some(t=>nz(r.title).includes(nz(t))))})).filter(x=>x.hits.length).sort((a,b)=>b.hits.length-a.hits.length);
+    h+='<div class="sec">🍳 이 재료로 만들 수 있는 요리</div>'+(rs.length?rs.map(x=>rcard(x.r,`<div class="hl">사용: ${x.hits.map(i=>esc(i.n)).join(', ')}</div>`)).join(''):'<div class="hint">저장된 레시피 중에는 아직 없어요. 재료에 🍳 요리 태그를 붙이거나 레시피를 추가해 보세요.</div>');
+    const tg=[...new Set(sel.flatMap(i=>i.r))];
+    if(tg.length)h+='<div class="box"><b>🥘 요리 분류</b>'+tg.map(t=>{const o=items.filter(i=>live(i)&&i.r.includes(t)&&!sel.includes(i)).sort((a,b)=>(a.e||'9999').localeCompare(b.e||'9999'));
+      return `<div style="margin-top:8px"><span class="chip r" data-gosel="r:${esc(t)}">🍳 ${esc(t)} ›</span> <span class="hint">같이 쓸 수 있는 재료</span><div class="chips" style="margin-top:6px">${o.slice(0,12).map(i=>chip(i,1)).join('')||'<span class="hint">없어요</span>'}${o.length>12?`<span class="hint">… 외 ${o.length-12}개</span>`:''}</div></div>`}).join('')+'</div>'}
   $('list').innerHTML=h}
 function renderShelf(){const arr=filtered(),act=$('q').value.trim()||sel.length||soon||tab!=='전체';
   $('nm').innerHTML=[...new Set(items.map(i=>i.n))].map(n=>`<option value="${esc(n)}">`).join('');
@@ -489,6 +509,7 @@ document.addEventListener('input',e=>{const t=e.target,q=t.dataset&&t.dataset.qa
   const a=t.value.split(/[,，、]/),rest=a.pop();qadd(q,a.join(','));const i=qaEl(q);if(i){i.value=rest;i.focus()}});
 document.addEventListener('keydown',e=>{const t=e.target,q=t.dataset&&t.dataset.qa;if(q&&e.key==='Enter'){e.preventDefault();const v=t.value;if(v.trim()){t.value='';qadd(q,v);const i=qaEl(q);if(i)i.focus()}}});
 try{view=localStorage.getItem('pantry-view')||'shelf'}catch(e){}
+try{soonDays=+localStorage.getItem('pantry-sd')||7}catch(e){}
 function lbShow(){let d='';try{d=localStorage.getItem('pantry-lb')||''}catch(e){}$('lb').textContent=d?'마지막 백업: '+d:'아직 백업한 적이 없어요.'}
 $('gear').onclick=()=>{lbShow();rzArm=false;$('rz').textContent='⚠️ 모든 데이터 초기화';stUI();$('bst').textContent='';$('sd').showModal()};$('sx').onclick=()=>$('sd').close();
 $('bk').onclick=()=>{const b=new Blob([JSON.stringify({v:2,items,recipes,ai,shelves:SH,zones:ZL,shtags:SHT,order:ZO,photos:P})],{type:'application/json'}),a=document.createElement('a');
